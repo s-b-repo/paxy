@@ -7,7 +7,6 @@ use std::time::Duration;
 use std::sync::Arc;
 use std::sync::Mutex;
 use rand::Rng;
-use reqwest::blocking::Client;
 use serde_json::json;
 use daemonize::Daemonize;
 use std::process;
@@ -42,11 +41,11 @@ fn is_port_open(ip: &str, port: u16, timeout: Duration) -> bool {
 
 // Function to check if the open IP and port is a valid proxy
 fn check_proxy_http(ip: &str, port: u16) -> bool {
-    let client = Client::new();
     let proxy = format!("http://{}:{}", ip, port);
+    let builder = reqwest::blocking::Client::builder().proxy(reqwest::Proxy::all(&proxy).unwrap());
+    let Ok(client) = builder.build() else { return false };
     
     match client.get("http://httpbin.org/ip")
-        .proxy(reqwest::Proxy::all(&proxy).unwrap())
         .timeout(Duration::from_secs(5))
         .send() {
             Ok(response) => response.status().is_success(),
@@ -56,11 +55,11 @@ fn check_proxy_http(ip: &str, port: u16) -> bool {
 
 // Additional validation using HTTPS
 fn check_proxy_https(ip: &str, port: u16) -> bool {
-    let client = Client::new();
     let proxy = format!("https://{}:{}", ip, port);
+    let builder = reqwest::blocking::Client::builder().proxy(reqwest::Proxy::all(&proxy).unwrap());
+    let Ok(client) = builder.build() else { return false };
     
     match client.get("https://httpbin.org/ip")
-        .proxy(reqwest::Proxy::all(&proxy).unwrap())
         .timeout(Duration::from_secs(5))
         .send() {
             Ok(response) => response.status().is_success(),
@@ -100,7 +99,7 @@ fn scan_random_ip(tx: Sender<String>) {
 
 // Function to handle signals and stop the daemon
 fn handle_signals() {
-    let signals = Signals::new(&[SIGINT]).unwrap();
+    let mut signals = Signals::new(&[SIGINT]).unwrap();
     for _ in signals.forever() {
         println!("Stopping daemon...");
         RUNNING.store(false, Ordering::SeqCst);
